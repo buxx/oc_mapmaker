@@ -9,6 +9,8 @@
 //! cargo run --release -p oc_map_utils -- remove-trunks maps/dieppe maps/dieppe/trunk.png 2007,2008,2009
 //! # Draw trunks on background.png at decor tiles positions of world.tmx
 //! cargo run --release -p oc_map_utils -- draw-trunks maps/dieppe maps/dieppe/trunk.png 2007,2008,2009
+//! # Same, and also place terrain tile 42 at trunks positions in world.tmx terrain layer
+//! cargo run --release -p oc_map_utils -- draw-trunks maps/dieppe maps/dieppe/trunk.png 2007,2008,2009 --trunk-tile-id 42
 //! ```
 
 mod detect;
@@ -87,6 +89,13 @@ enum Command {
         /// Decor tile gids, comma separated
         #[arg(value_delimiter = ',', required = true)]
         tiles: Vec<u32>,
+        /// Terrain tile gid (as written in the TMX layer) placed in terrain layer at each trunk
+        /// position (TMX is updated)
+        #[arg(long)]
+        trunk_tile_id: Option<u32>,
+        /// TMX terrain layer name (see `--trunk-tile-id`)
+        #[arg(long, default_value = "terrain")]
+        terrain_layer: String,
         /// Write the image here instead of overwriting the background image
         #[arg(long)]
         output: Option<PathBuf>,
@@ -253,11 +262,16 @@ fn main() -> Result<()> {
             map,
             template,
             tiles,
+            trunk_tile_id,
+            terrain_layer,
             output,
         } => {
             let template = Template::load(&template)?;
-            let tmx = Tmx::load(&map.tmx())?;
+            let mut tmx = Tmx::load(&map.tmx())?;
             let layer = tmx.layer(&map.layer)?;
+            let mut terrain = trunk_tile_id
+                .map(|_| tmx.layer(&terrain_layer))
+                .transpose()?;
             let mut img = load_image(&map.background())?;
 
             let mut drawn = 0;
@@ -271,6 +285,10 @@ fn main() -> Result<()> {
                     let x = (cx - template.width() as f32 / 2.).round() as i64;
                     let y = (cy - template.height() as f32 / 2.).round() as i64;
                     template.draw(&mut img, x, y);
+                    if let (Some(terrain), Some(gid)) = (&mut terrain, trunk_tile_id) {
+                        let i = terrain.index(tmx.width, tx, ty);
+                        terrain.gids[i] = gid;
+                    }
                     drawn += 1;
                 }
             }
@@ -279,6 +297,11 @@ fn main() -> Result<()> {
             }
             println!("{drawn} drawn");
             save_image(&img, &output.unwrap_or(map.background()))?;
+            if let Some(terrain) = &terrain {
+                tmx.set_layer(terrain);
+                println!("Write {}", map.tmx().display());
+                tmx.save()?;
+            }
         }
     }
     Ok(())
