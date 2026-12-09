@@ -18,7 +18,7 @@ cargo run --release -p oc_map_utils -- detect maps/mymap maps/mymap/trunk.png --
 cargo run --release -p oc_map_utils -- remove-trunks maps/mymap maps/mymap/trunk.png 2007,2008,2009
 ```
 
-3. Draw runk where decor are :
+3. Draw trunk where decor are :
 ```bash
 cargo run --release -p oc_map_utils -- draw-trunks maps/mymap maps/mymap/trunk.png 2007,2008,2009 --output test.png
 ```
