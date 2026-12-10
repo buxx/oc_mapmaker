@@ -89,10 +89,13 @@ enum Command {
         /// Decor tile gids, comma separated
         #[arg(value_delimiter = ',', required = true)]
         tiles: Vec<u32>,
-        /// Terrain tile gid (as written in the TMX layer) placed in terrain layer at each trunk
-        /// position (TMX is updated)
+        /// Terrain tile id (as shown in Tiled, in `--terrain-tileset`) placed in terrain layer at
+        /// each trunk position (TMX is updated)
         #[arg(long)]
         trunk_tile_id: Option<u32>,
+        /// Tileset source (as written in the TMX) of `--trunk-tile-id`
+        #[arg(long, default_value = "terrain.tsx")]
+        terrain_tileset: String,
         /// TMX terrain layer name (see `--trunk-tile-id`)
         #[arg(long, default_value = "terrain")]
         terrain_layer: String,
@@ -263,13 +266,17 @@ fn main() -> Result<()> {
             template,
             tiles,
             trunk_tile_id,
+            terrain_tileset,
             terrain_layer,
             output,
         } => {
             let template = Template::load(&template)?;
             let mut tmx = Tmx::load(&map.tmx())?;
             let layer = tmx.layer(&map.layer)?;
-            let mut terrain = trunk_tile_id
+            let trunk_gid = trunk_tile_id
+                .map(|id| tmx.gid(&terrain_tileset, id))
+                .transpose()?;
+            let mut terrain = trunk_gid
                 .map(|_| tmx.layer(&terrain_layer))
                 .transpose()?;
             let mut img = load_image(&map.background())?;
@@ -285,7 +292,7 @@ fn main() -> Result<()> {
                     let x = (cx - template.width() as f32 / 2.).round() as i64;
                     let y = (cy - template.height() as f32 / 2.).round() as i64;
                     template.draw(&mut img, x, y);
-                    if let (Some(terrain), Some(gid)) = (&mut terrain, trunk_tile_id) {
+                    if let (Some(terrain), Some(gid)) = (&mut terrain, trunk_gid) {
                         let i = terrain.index(tmx.width, tx, ty);
                         terrain.gids[i] = gid;
                     }

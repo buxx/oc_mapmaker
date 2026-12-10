@@ -4,9 +4,6 @@ version.workspace = true
 edition = "2024"
 description = "Extract OpenStreetMap data (roads, buildings, water, forest) and elevation for a GPS area, and render map backgrounds"
 
-[lints]
-workspace = true
-
 [[bin]]
 name = "extract"
 path = "src/bin/extract.rs"

@@ -5,9 +5,6 @@ publish.workspace = true
 edition = "2024"
 description = "Generate OpenCombat maps (GIMP layers, background, interiors, world.tmx) from OpenStreetMap data"
 
-[lints]
-workspace = true
-
 [[bin]]
 name = "oc_mapmaker"
 path = "src/main.rs"

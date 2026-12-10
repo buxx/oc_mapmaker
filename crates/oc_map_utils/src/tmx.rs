@@ -16,6 +16,8 @@ pub struct Tmx {
 }
 
 struct TilesetRef {
+    /// `source` attribute (ex: terrain.tsx)
+    source: String,
     first_gid: u32,
     tile_width: u32,
     tile_height: u32,
@@ -78,6 +80,7 @@ impl Tmx {
                 None => bail!("Embedded tilesets are not supported (firstgid {first_gid})"),
             };
             tilesets.push(TilesetRef {
+                source: attr(tag, "source").unwrap_or_default(),
                 first_gid,
                 tile_width: tileset.tile_width,
                 tile_height: tileset.tile_height,
@@ -96,6 +99,16 @@ impl Tmx {
             tile_height,
             tilesets,
         })
+    }
+
+    /// Gid of the tile `tile_id` (as shown in Tiled) of the tileset whose source is `source`
+    pub fn gid(&self, source: &str, tile_id: u32) -> Result<u32> {
+        let t = self
+            .tilesets
+            .iter()
+            .find(|t| t.source == source)
+            .with_context(|| format!("No tileset with source '{source}'"))?;
+        Ok(t.first_gid + tile_id)
     }
 
     fn tileset(&self, gid: u32) -> Result<&TilesetRef> {
