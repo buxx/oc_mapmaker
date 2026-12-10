@@ -47,3 +47,40 @@ Extract seamless textures from a hand-made map:
 ```bash
 python3 -I mapmaking/scripts/extract_map_textures.py maps/dieppe mapmaking/resources/textures/dieppe
 ```
+
+### Mod builder (oc_mod_builder)
+
+Graphical (egui) editor to create and inspect an OpenCombat mod (`OpenCombat/mods/<name>`).
+It uses the game own types and loader (`oc_mod` crate): `third_party/OpenCombat` is a symlink to
+the OpenCombat repository (expected as a sibling of this one) while `oc_mod` is not published:
+```bash
+ln -sfn ../../OpenCombat third_party/OpenCombat  # if missing
+cargo run --release -p oc_mod_builder -- third_party/OpenCombat/mods/std1
+```
+
+- Edit every mod file: `mod.ron` (sides, colors, sound groups), `natures.ron`, `amunitions.ron`,
+  `magazine.ron`, `shells.ron`, `weapons.ron`, `grenades.ron`, `support.ron`, `vehicles.ron`,
+  `squads.ron` and `illustrations.ron` (add, duplicate, reorder, delete, rename with references
+  update, undo/redo with Ctrl+Z / Ctrl+Y, editable comparison tables for balancing).
+- Relations: each editor lists what the item uses and what uses it (clickable), pickers only
+  propose compatible items (magazines accepting the weapon ammunition models, shells compatible
+  with the squad vehicle, …) and the "Relations graph" view shows squads → weapons/vehicles/supports
+  → magazines/grenades → ammunitions → shells (hover/select to highlight a chain).
+- Sounds: play/stop any sound (▶), random pick of a sound list, usage of each sound, unused
+  sounds, rename a sound file with its references.
+- Sprites: browse `sprites/*.png` with zoom and overlays (illustrations sheets with names, vehicles
+  rows/columns, free grid); thumbnails in squads, vehicles and illustrations editors.
+- Checks: live cross references validation (unknown names, missing alters, incompatible
+  magazines, …) and "Game check" which loads the current (unsaved) state with the game loader
+  (`oc_mod::Mod::load`).
+- "Save as" into a new directory copies sounds, sprites and other files: start a new mod from
+  `std1`. Comments of the original RON files are not kept on save.
+
+Command line:
+```bash
+cargo run --release -p oc_mod_builder -- --check third_party/OpenCombat/mods/std1
+cargo run --release -p oc_mod_builder -- --export third_party/OpenCombat/mods/std1 /tmp/my_mod
+```
+
+`OC_MOD_BUILDER_SHOTS=<dir>` takes a screenshot of every view then exits (use X11:
+`env -u WAYLAND_DISPLAY`).

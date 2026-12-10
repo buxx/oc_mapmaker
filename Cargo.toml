@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# Third party crates (symlinks to sibling repositories, e.g. OpenCombat for oc_mod)
+exclude = ["third_party"]
 
 [workspace.package]
 version = "0.1.0"
