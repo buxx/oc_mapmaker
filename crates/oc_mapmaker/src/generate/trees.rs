@@ -122,7 +122,10 @@ fn poisson(
         for _ in 0..20 {
             let angle = rng.next() * std::f32::consts::TAU;
             let distance = radius * (1.0 + rng.next());
-            let p = (base.0 + angle.cos() * distance, base.1 + angle.sin() * distance);
+            let p = (
+                base.0 + angle.cos() * distance,
+                base.1 + angle.sin() * distance,
+            );
             if p.0 < 0.0 || p.1 < 0.0 || p.0 >= w || p.1 >= h {
                 continue;
             }
@@ -174,7 +177,8 @@ pub(crate) fn trees(ctx: &mut Ctx, forest_mask: &Mask, hedge_lines: &[Vec<(f32, 
     let mut shadows = empty_layer(ctx.w, ctx.h);
     let mut preview = empty_layer(ctx.w, ctx.h);
     if ctx.pack.trees.is_empty() {
-        ctx.progress.log("No tree sprites in climate pack: no trees");
+        ctx.progress
+            .log("No tree sprites in climate pack: no trees");
         return Trees {
             shadows,
             preview,
@@ -211,9 +215,19 @@ pub(crate) fn trees(ctx: &mut Ctx, forest_mask: &Mask, hedge_lines: &[Vec<(f32, 
     let broadleaved = broadleaved.mask();
     let conifer_ratio = ctx.pack.def.trees.default_conifer_ratio;
     let climate_conifer = ctx.pack.trees_of(TreeKind::Deciduous).is_empty();
-    let forest_points = poisson(w, h, ctx.m(tp.forest_spacing_m), &mut rng, |x, y| {
-        forest_mask.at(x as u32, y as u32) > 0.6 && free(ctx, x, y)
-    });
+    let forest_spacing = if tp.canopy {
+        tp.canopy_tree_spacing_m
+    } else {
+        tp.forest_spacing_m
+    };
+    let generated = !tp.only_data_trees;
+    let forest_points = if generated {
+        poisson(w, h, ctx.m(forest_spacing), &mut rng, |x, y| {
+            forest_mask.at(x as u32, y as u32) > 0.6 && free(ctx, x, y)
+        })
+    } else {
+        vec![]
+    };
     for p in forest_points {
         let (x, y) = (p.0 as u32, p.1 as u32);
         let kind = if conifer.at(x, y) > 0.5 || climate_conifer {
@@ -236,7 +250,7 @@ pub(crate) fn trees(ctx: &mut Ctx, forest_mask: &Mask, hedge_lines: &[Vec<(f32, 
     }
 
     // Orchards: aligned rows
-    for feature in &ctx.data.landuse {
+    for feature in ctx.data.landuse.iter().filter(|_| generated) {
         if feature.tag("landuse") != Some("orchard") {
             continue;
         }
@@ -276,8 +290,29 @@ pub(crate) fn trees(ctx: &mut Ctx, forest_mask: &Mask, hedge_lines: &[Vec<(f32, 
         match &feature.geometry {
             Geometry::Point(p) => {
                 let p = ctx.data.px(*p);
+                let kind = if feature.tag("natural") == Some("shrub") {
+                    TreeKind::Bush
+                } else {
+                    kind
+                };
+                // Size class from the crown diameter when known
+                let class = feature
+                    .tag("diameter_crown")
+                    .and_then(|d| d.trim_end_matches(" m").parse::<f32>().ok())
+                    .map(|d| {
+                        (0..SIZE_CLASSES)
+                            .min_by(|a, b| {
+                                let da =
+                                    (class_crown_m(tp.crown_min_m, tp.crown_max_m, *a) - d).abs();
+                                let db =
+                                    (class_crown_m(tp.crown_min_m, tp.crown_max_m, *b) - d).abs();
+                                da.total_cmp(&db)
+                            })
+                            .unwrap_or(SIZE_CLASSES - 1)
+                    })
+                    .unwrap_or(SIZE_CLASSES - 1);
                 if p.0 >= 0.0 && p.1 >= 0.0 && p.0 < w && p.1 < h {
-                    candidates.push((p, kind, Some(SIZE_CLASSES - 1)));
+                    candidates.push((p, kind, Some(class)));
                 }
             }
             Geometry::LineString(_) => {
@@ -294,7 +329,7 @@ pub(crate) fn trees(ctx: &mut Ctx, forest_mask: &Mask, hedge_lines: &[Vec<(f32, 
     }
 
     // Trees in hedges
-    if tp.hedge_tree_spacing_m > 0.0 {
+    if generated && tp.hedge_tree_spacing_m > 0.0 {
         for line in hedge_lines {
             for p in along(line, ctx.m(tp.hedge_tree_spacing_m), ctx.m(6.0), &mut rng) {
                 if p.0 >= 0.0 && p.1 >= 0.0 && p.0 < w && p.1 < h && rng.next() > 0.3 {
@@ -306,7 +341,11 @@ pub(crate) fn trees(ctx: &mut Ctx, forest_mask: &Mask, hedge_lines: &[Vec<(f32, 
 
     // Scattered trees in open grass
     let hectares = (w / ctx.m(100.0)) * (h / ctx.m(100.0));
-    let count = (hectares * tp.scattered_per_ha).round() as usize;
+    let count = if generated {
+        (hectares * tp.scattered_per_ha).round() as usize
+    } else {
+        0
+    };
     let mut placed = 0;
     for _ in 0..count * 20 {
         if placed >= count {
@@ -363,7 +402,20 @@ pub(crate) fn trees(ctx: &mut Ctx, forest_mask: &Mask, hedge_lines: &[Vec<(f32, 
         stamp(&mut shadow_mask, sprite, cx + d, cy + d, angle, scale);
         draw_sprite(&mut preview, sprite, cx, cy, angle, scale, None, 1.0);
         if tree.kind != TreeKind::Bush {
-            ctx.terrain.set(tree.tx as i64, tree.ty as i64, Nature::Trunk);
+            ctx.terrain
+                .set(tree.tx as i64, tree.ty as i64, Nature::Trunk);
+        } else {
+            // Bushes block like hedges, on their crown
+            let r = (class_crown_m(tp.crown_min_m, tp.crown_max_m, tree.class) / 2.0 * 0.7).round()
+                as i64;
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    if dx * dx + dy * dy <= r * r {
+                        ctx.terrain
+                            .set(tree.tx as i64 + dx, tree.ty as i64 + dy, Nature::Hedge);
+                    }
+                }
+            }
         }
     }
     let softness = ctx.m(ctx.params.shadows.softness_m) * 1.5;

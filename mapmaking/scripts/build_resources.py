@@ -6,10 +6,10 @@ Usage: python3 -I mapmaking/scripts/build_resources.py [downloads_dir] [resource
 
 Requires ImageMagick (`magick`, to read PSD/PICT/TGA) and Pillow.
 Climate packs (`resources/climates/*/climate.toml`) are versioned and reference these files.
+More resources: build_extra_resources.py. Credits: mapmaking/CREDITS.md.
 """
 import os
 import random
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,7 +18,7 @@ import zipfile
 from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DOWNLOADS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "downloads")
+DOWNLOADS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "downloads", "filedn")
 RESOURCES = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "..", "resources")
 
 CC = "Textures/CC textures/"
@@ -326,9 +326,6 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         extract_trees(tmp)
     extract_oc_decor()
-
-    shutil.copy(os.path.join(HERE, "..", "..", "crates", "oc_mapmaker", "CREDITS.md"),
-                os.path.join(RESOURCES, "CREDITS.md"))
 
 
 if __name__ == "__main__":

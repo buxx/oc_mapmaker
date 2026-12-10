@@ -1,6 +1,7 @@
 //! Map generation pipeline: OSM data + climate pack -> art layers + terrain/height/decor grids.
 
 mod buildings;
+mod canopy;
 mod relief;
 mod roads;
 mod surface;
@@ -20,6 +21,9 @@ use crate::{
 
 pub use buildings::Building;
 pub use trees::Tree;
+
+/// Name of the buildings exteriors (roofs) layer, exported as `exteriors.png`.
+pub const EXTERIORS_LAYER: &str = "roofs (exteriors)";
 
 /// Art layer (one GIMP layer).
 pub struct Layer {
@@ -164,96 +168,48 @@ pub fn generate(params: &Params, pack: &Pack, progress: &Progress) -> Result<Gen
     let barriers = surface::barriers(&mut ctx);
     progress.step("Buildings", 7.0 / steps)?;
     let buildings = buildings::buildings(&mut ctx);
+    progress.step("Forest canopy", 7.5 / steps)?;
+    let canopy = canopy::canopy(&ctx, &forest_mask);
     progress.step("Trees", 8.0 / steps)?;
     let trees = trees::trees(&mut ctx, &forest_mask, &barriers.hedge_lines);
     progress.step("Flags and zones", 9.0 / steps)?;
     let flags = buildings::flags(&ctx, &buildings.buildings);
 
+    // One layer per element type (bottom to top). Each is exported as its own PNG and Tiled
+    // image layer; background.png flattens those `in_background`.
+    let layer = |name: &'static str, image: RgbaImage, in_background: bool| Layer {
+        name,
+        image,
+        in_background,
+        opacity: 1.0,
+    };
     let mut layers = vec![
-        Layer {
-            name: "ground",
-            image: ground,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "landuse",
-            image: landuse,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "forest floor",
-            image: forest,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "water",
-            image: water,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "road edges",
-            image: roads.verges,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "roads",
-            image: roads.roads,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "road shading",
-            image: roads.shading,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "hillshade",
-            image: hillshade,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "hedge & wall shadows",
-            image: barriers.shadows,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "hedges & walls",
-            image: barriers.image,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "building shadows",
-            image: buildings.shadows,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "roofs",
-            image: buildings.roofs,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "tree shadows",
-            image: trees.shadows,
-            in_background: true,
-            opacity: 1.0,
-        },
-        Layer {
-            name: "trees (decor preview)",
-            image: trees.preview,
-            in_background: false,
-            opacity: 1.0,
-        },
+        layer("ground", ground, true),
+        layer("meadows & gardens", landuse.meadows, true),
+        layer("bare ground", landuse.bare, true),
+        layer("fields", landuse.fields, true),
+        layer("scrub", landuse.scrub, true),
+        layer("forest floor", forest, true),
+        layer("water", water, true),
+        layer("forest canopy", canopy.image, true),
+        layer("road edges", roads.verges, true),
+        layer("roads", roads.roads, true),
+        layer("road shading", roads.shading, true),
+        // Over roads: forest shadows fall on forest roads
+        layer("forest canopy shadow", canopy.shadow, true),
+        layer("trenches", barriers.trenches, true),
+        layer("hillshade", hillshade, true),
+        // Walls under hedges: hedge foliage overhangs garden walls
+        layer("wall & fence shadows", barriers.shadows, true),
+        layer("walls & fences", barriers.walls, true),
+        layer("hedge shadows", barriers.hedge_shadows, true),
+        layer("hedges", barriers.hedges, true),
+        layer("barbed wire", barriers.barbed_wire, true),
+        layer("building shadows", buildings.shadows, true),
+        layer("tree shadows", trees.shadows, true),
+        // Buildings exteriors (roofs) are an independent image layer, like interiors
+        layer(EXTERIORS_LAYER, buildings.roofs, false),
+        layer("trees (decor preview)", trees.preview, false),
     ];
     // Empty layers are kept: map makers can paint into them in GIMP
     layers.retain(|l| l.image.width() == w);
@@ -273,6 +229,21 @@ pub fn generate(params: &Params, pack: &Pack, progress: &Progress) -> Result<Gen
     })
 }
 
+impl Layer {
+    /// File name (without extension) of the exported layer image.
+    pub fn slug(&self) -> String {
+        let mut slug = String::new();
+        for c in self.name.chars() {
+            if c.is_ascii_alphanumeric() {
+                slug.push(c.to_ascii_lowercase());
+            } else if !slug.ends_with('_') {
+                slug.push('_');
+            }
+        }
+        slug.trim_matches('_').to_string()
+    }
+}
+
 impl Generated {
     /// Flatten layers which are part of the background.
     pub fn background(&self) -> RgbaImage {
@@ -283,7 +254,15 @@ impl Generated {
         out
     }
 
-    /// Background with trees (preview / minimap).
+    /// Buildings exteriors (roofs), transparent elsewhere.
+    pub fn exteriors(&self) -> Option<&RgbaImage> {
+        self.layers
+            .iter()
+            .find(|l| l.name == EXTERIORS_LAYER)
+            .map(|l| &l.image)
+    }
+
+    /// Background with exteriors and trees (preview / minimap).
     pub fn preview(&self, background: &RgbaImage) -> RgbaImage {
         let mut out = background.clone();
         for layer in self.layers.iter().filter(|l| !l.in_background) {

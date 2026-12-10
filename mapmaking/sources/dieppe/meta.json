@@ -1,0 +1,22 @@
+{
+  "bbox": {
+    "south": 49.896209109501015,
+    "west": 1.065181547201144,
+    "north": 49.90379089049898,
+    "east": 1.074818452798856
+  },
+  "size_meters": [
+    691.0,
+    844.0
+  ],
+  "height": {
+    "file": "height.png",
+    "width": 8,
+    "height": 8,
+    "min": 10.0,
+    "max": 10.0,
+    "zoom": 15,
+    "meters_per_pixel": 86.375,
+    "source": "flat (maps/dieppe height layer)"
+  }
+}

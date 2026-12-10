@@ -33,15 +33,17 @@ enum Tab {
     Map,
     Preview,
     Background,
+    Exteriors,
     Interiors,
     Terrain,
 }
 
 impl Tab {
-    const ALL: [(Tab, &'static str, &'static str); 5] = [
+    const ALL: [(Tab, &'static str, &'static str); 6] = [
         (Tab::Map, "🗺 OSM", ""),
         (Tab::Preview, "Preview", "preview.png"),
         (Tab::Background, "Background", "background.png"),
+        (Tab::Exteriors, "Exteriors", "exteriors.png"),
         (Tab::Interiors, "Interiors", "interiors.png"),
         (Tab::Terrain, "Terrain", "terrain_preview.png"),
     ];
@@ -149,7 +151,9 @@ impl App {
             ui.label("Stopping…");
         } else if ui
             .add(egui::Button::new(
-                egui::RichText::new("■ Stop").strong().color(Color32::LIGHT_RED),
+                egui::RichText::new("■ Stop")
+                    .strong()
+                    .color(Color32::LIGHT_RED),
             ))
             .on_hover_text("Stop download and generation (downloaded OSM layers are kept)")
             .clicked()
@@ -232,22 +236,43 @@ impl App {
             egui::Grid::new("area").num_columns(2).show(ui, |ui| {
                 let area = &mut self.params.area;
                 ui.label("Latitude");
-                ui.add(egui::DragValue::new(&mut area.lat).speed(0.0001).range(-85.0..=85.0).max_decimals(6));
+                ui.add(
+                    egui::DragValue::new(&mut area.lat)
+                        .speed(0.0001)
+                        .range(-85.0..=85.0)
+                        .max_decimals(6),
+                );
                 ui.end_row();
                 ui.label("Longitude");
-                ui.add(egui::DragValue::new(&mut area.lon).speed(0.0001).range(-180.0..=180.0).max_decimals(6));
+                ui.add(
+                    egui::DragValue::new(&mut area.lon)
+                        .speed(0.0001)
+                        .range(-180.0..=180.0)
+                        .max_decimals(6),
+                );
                 ui.end_row();
                 ui.label("Width (m)");
-                ui.add(egui::DragValue::new(&mut area.width_m).speed(10.0).range(50.0..=4000.0));
+                ui.add(
+                    egui::DragValue::new(&mut area.width_m)
+                        .speed(10.0)
+                        .range(50.0..=4000.0),
+                );
                 ui.end_row();
                 ui.label("Height (m)");
-                ui.add(egui::DragValue::new(&mut area.height_m).speed(10.0).range(50.0..=4000.0));
+                ui.add(
+                    egui::DragValue::new(&mut area.height_m)
+                        .speed(10.0)
+                        .range(50.0..=4000.0),
+                );
                 ui.end_row();
             });
             let (pw, ph) = self.params.area.pixels();
             ui.label(format!("Image: {pw} x {ph} px (5 px/m)"));
             if pw * ph > 6000 * 6000 {
-                ui.colored_label(Color32::YELLOW, "Large map: generation needs a lot of memory.");
+                ui.colored_label(
+                    Color32::YELLOW,
+                    "Large map: generation needs a lot of memory.",
+                );
             }
             if ui.button("Center OSM view on area").clicked() {
                 self.memory
@@ -277,9 +302,25 @@ impl App {
             ui.separator();
             let p = &mut self.params;
             egui::CollapsingHeader::new("Ground").show(ui, |ui| {
-                slider(ui, "Variation scale (m)", &mut p.ground.variation_scale_m, 10.0..=200.0);
-                slider(ui, "Variation strength", &mut p.ground.variation_strength, 0.0..=1.0);
+                slider(
+                    ui,
+                    "Variation scale (m)",
+                    &mut p.ground.variation_scale_m,
+                    10.0..=200.0,
+                );
+                slider(
+                    ui,
+                    "Variation strength",
+                    &mut p.ground.variation_strength,
+                    0.0..=1.0,
+                );
                 slider(ui, "Edges width (m)", &mut p.ground.edge_width_m, 0.0..=8.0);
+                slider(
+                    ui,
+                    "Field margins (m)",
+                    &mut p.ground.field_margin_m,
+                    0.0..=6.0,
+                );
             });
             egui::CollapsingHeader::new("Roads").show(ui, |ui| {
                 slider(ui, "Width factor", &mut p.roads.width_factor, 0.5..=2.0);
@@ -288,26 +329,112 @@ impl App {
                 ui.checkbox(&mut p.roads.ruts, "Wheel ruts on tracks");
             });
             egui::CollapsingHeader::new("Buildings").show(ui, |ui| {
-                slider(ui, "Level height (m)", &mut p.buildings.level_height_m, 2.0..=5.0);
-                slider(ui, "Default levels", &mut p.buildings.default_levels, 1.0..=6.0);
-                slider(ui, "Min area (m²)", &mut p.buildings.min_area_m2, 0.0..=50.0);
+                slider(
+                    ui,
+                    "Level height (m)",
+                    &mut p.buildings.level_height_m,
+                    2.0..=5.0,
+                );
+                slider(
+                    ui,
+                    "Default levels",
+                    &mut p.buildings.default_levels,
+                    1.0..=6.0,
+                );
+                slider(
+                    ui,
+                    "Min area (m²)",
+                    &mut p.buildings.min_area_m2,
+                    0.0..=50.0,
+                );
                 slider(ui, "Interior walls (m)", &mut p.buildings.wall_m, 0.2..=1.5);
             });
             egui::CollapsingHeader::new("Trees").show(ui, |ui| {
-                slider(ui, "Forest spacing (m)", &mut p.trees.forest_spacing_m, 2.0..=20.0);
-                slider(ui, "Orchard spacing (m)", &mut p.trees.orchard_spacing_m, 3.0..=20.0);
-                slider(ui, "Row spacing (m)", &mut p.trees.row_spacing_m, 3.0..=20.0);
+                slider(
+                    ui,
+                    "Forest spacing (m)",
+                    &mut p.trees.forest_spacing_m,
+                    2.0..=20.0,
+                );
+                slider(
+                    ui,
+                    "Orchard spacing (m)",
+                    &mut p.trees.orchard_spacing_m,
+                    3.0..=20.0,
+                );
+                slider(
+                    ui,
+                    "Row spacing (m)",
+                    &mut p.trees.row_spacing_m,
+                    3.0..=20.0,
+                );
                 slider(ui, "Crown min (m)", &mut p.trees.crown_min_m, 2.0..=15.0);
                 slider(ui, "Crown max (m)", &mut p.trees.crown_max_m, 3.0..=20.0);
                 p.trees.crown_max_m = p.trees.crown_max_m.max(p.trees.crown_min_m + 0.5);
-                slider(ui, "Scattered (/ha)", &mut p.trees.scattered_per_ha, 0.0..=10.0);
-                slider(ui, "Along hedges (m, 0=none)", &mut p.trees.hedge_tree_spacing_m, 0.0..=60.0);
+                slider(
+                    ui,
+                    "Scattered (/ha)",
+                    &mut p.trees.scattered_per_ha,
+                    0.0..=10.0,
+                );
+                slider(
+                    ui,
+                    "Along hedges (m, 0=none)",
+                    &mut p.trees.hedge_tree_spacing_m,
+                    0.0..=60.0,
+                );
+                ui.checkbox(&mut p.trees.only_data_trees, "Only trees of the data");
+                ui.checkbox(&mut p.trees.canopy, "Forest canopy painted in background");
+                slider(
+                    ui,
+                    "Canopy crown min (m)",
+                    &mut p.trees.canopy_crown_min_m,
+                    2.0..=15.0,
+                );
+                slider(
+                    ui,
+                    "Canopy crown max (m)",
+                    &mut p.trees.canopy_crown_max_m,
+                    3.0..=20.0,
+                );
+                p.trees.canopy_crown_max_m = p
+                    .trees
+                    .canopy_crown_max_m
+                    .max(p.trees.canopy_crown_min_m + 0.5);
+                slider(
+                    ui,
+                    "Canopy decor spacing (m)",
+                    &mut p.trees.canopy_tree_spacing_m,
+                    4.0..=40.0,
+                );
+                slider(
+                    ui,
+                    "Dense underbrush",
+                    &mut p.trees.dense_underbrush,
+                    0.0..=1.0,
+                );
+                slider(
+                    ui,
+                    "Forest light border (m)",
+                    &mut p.trees.forest_edge_m,
+                    0.0..=20.0,
+                );
             });
             egui::CollapsingHeader::new("Shadows").show(ui, |ui| {
                 slider(ui, "Length factor", &mut p.shadows.length_factor, 0.0..=1.5);
                 slider(ui, "Trees opacity", &mut p.shadows.tree_opacity, 0.0..=1.0);
-                slider(ui, "Buildings opacity", &mut p.shadows.building_opacity, 0.0..=1.0);
-                slider(ui, "Hedges opacity", &mut p.shadows.hedge_opacity, 0.0..=1.0);
+                slider(
+                    ui,
+                    "Buildings opacity",
+                    &mut p.shadows.building_opacity,
+                    0.0..=1.0,
+                );
+                slider(
+                    ui,
+                    "Hedges opacity",
+                    &mut p.shadows.hedge_opacity,
+                    0.0..=1.0,
+                );
                 slider(ui, "Softness (m)", &mut p.shadows.softness_m, 0.0..=3.0);
             });
             egui::CollapsingHeader::new("Relief").show(ui, |ui| {
@@ -333,6 +460,17 @@ impl App {
                     ui.label("Max resumes (0 = unlimited)");
                     ui.add(egui::DragValue::new(&mut p.extraction.max_retries).range(0..=1000));
                 });
+                ui.label("Existing vector data folder (empty = download OSM)");
+                let mut source = p
+                    .extraction
+                    .source_dir
+                    .as_ref()
+                    .map(|d| d.display().to_string())
+                    .unwrap_or_default();
+                if ui.text_edit_singleline(&mut source).changed() {
+                    p.extraction.source_dir =
+                        (!source.trim().is_empty()).then(|| source.trim().into());
+                }
             });
             if ui.button("Reset parameters (keep area)").clicked() {
                 let area = self.params.area;
@@ -352,7 +490,9 @@ impl App {
                     self.start(true);
                 }
                 if ui
-                    .add(egui::Button::new(egui::RichText::new("▶ Generate map").strong()))
+                    .add(egui::Button::new(
+                        egui::RichText::new("▶ Generate map").strong(),
+                    ))
                     .clicked()
                 {
                     self.start(false);

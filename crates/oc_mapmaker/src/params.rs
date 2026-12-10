@@ -81,7 +81,8 @@ impl Default for Area {
 impl Area {
     pub fn bbox(&self) -> BBox {
         let dlat = (self.height_m / 2.0 / EARTH_RADIUS_M).to_degrees();
-        let dlon = (self.width_m / 2.0 / (EARTH_RADIUS_M * self.lat.to_radians().cos())).to_degrees();
+        let dlon =
+            (self.width_m / 2.0 / (EARTH_RADIUS_M * self.lat.to_radians().cos())).to_degrees();
         BBox {
             south: self.lat - dlat,
             west: self.lon - dlon,
@@ -114,6 +115,8 @@ pub struct GroundParams {
     pub variation_strength: f32,
     /// Width (in meters) of noisy transitions between materials.
     pub edge_width_m: f32,
+    /// Width (in meters) of the trampled margin (dirt, grass) along fields borders (0 = none).
+    pub field_margin_m: f32,
 }
 
 impl Default for GroundParams {
@@ -122,6 +125,7 @@ impl Default for GroundParams {
             variation_scale_m: 60.0,
             variation_strength: 0.6,
             edge_width_m: 2.5,
+            field_margin_m: 2.0,
         }
     }
 }
@@ -169,7 +173,7 @@ impl Default for BuildingParams {
             level_height_m: 3.0,
             default_levels: 2.0,
             min_area_m2: 6.0,
-            wall_m: 0.6,
+            wall_m: 1.0,
         }
     }
 }
@@ -190,6 +194,21 @@ pub struct TreeParams {
     pub scattered_per_ha: f32,
     /// Plant trees along hedges (every N meters, 0 = none).
     pub hedge_tree_spacing_m: f32,
+    /// Paint forests as a continuous shaded crown cover in the background (Close Combat
+    /// style). Decor trees are then sparser (`canopy_tree_spacing_m`).
+    pub canopy: bool,
+    /// Canopy crowns diameter range, in meters.
+    pub canopy_crown_min_m: f32,
+    pub canopy_crown_max_m: f32,
+    /// Minimal distance between decor trees in forests painted with a canopy, in meters.
+    pub canopy_tree_spacing_m: f32,
+    /// Proportion (0..1) of forest depths with dense `Underbrush` (others: `LightUnderbrush`).
+    pub dense_underbrush: f32,
+    /// Forest border width (meters) kept as `LightUnderbrush`.
+    pub forest_edge_m: f32,
+    /// Only place the trees of the vector data (`natural=tree`, `tree_row`): no generated
+    /// trees in forests, orchards, hedges or meadows (use when data lists every tree).
+    pub only_data_trees: bool,
 }
 
 impl Default for TreeParams {
@@ -202,6 +221,13 @@ impl Default for TreeParams {
             crown_max_m: 10.0,
             scattered_per_ha: 0.5,
             hedge_tree_spacing_m: 18.0,
+            canopy: true,
+            canopy_crown_min_m: 4.0,
+            canopy_crown_max_m: 9.0,
+            canopy_tree_spacing_m: 12.0,
+            dense_underbrush: 0.45,
+            forest_edge_m: 8.0,
+            only_data_trees: false,
         }
     }
 }
@@ -261,6 +287,11 @@ pub struct ExtractionParams {
     pub retry_wait_s: u64,
     /// Maximum automatic resumes of a failed download (0: unlimited, until stopped).
     pub max_retries: u32,
+    /// Use this existing extraction directory (`osm_extractor` format: GeoJSON layers,
+    /// `meta.json`, `height.png`) instead of downloading OSM data. Relative to the current
+    /// directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_dir: Option<PathBuf>,
 }
 
 impl Default for ExtractionParams {
@@ -272,6 +303,7 @@ impl Default for ExtractionParams {
             margin_m: 30.0,
             retry_wait_s: 20,
             max_retries: 0,
+            source_dir: None,
         }
     }
 }
@@ -293,7 +325,10 @@ impl Params {
 
     /// Folder where raw OSM data is stored.
     pub fn osm_dir(&self) -> PathBuf {
-        self.output.join("osm")
+        match &self.extraction.source_dir {
+            Some(dir) => dir.clone(),
+            None => self.output.join("osm"),
+        }
     }
 
     /// Bbox actually downloaded (area plus margin).

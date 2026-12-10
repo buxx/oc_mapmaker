@@ -14,6 +14,7 @@ pub enum Nature {
     BrickWall,
     Sand,
     Gravel,
+    ConcreteWall,
     Trunk,
     Water,
     DeepWater,
@@ -21,6 +22,8 @@ pub enum Nature {
     LightUnderbrush,
     Hedge,
     MiddleRock,
+    Barbed,
+    Trench,
     MiddleStoneWall,
 }
 
@@ -37,6 +40,7 @@ impl Nature {
             Nature::BrickWall => 6,
             Nature::Sand => 7,
             Nature::Gravel => 8,
+            Nature::ConcreteWall => 9,
             Nature::Trunk => 100,
             Nature::Water => 101,
             Nature::DeepWater => 102,
@@ -44,6 +48,8 @@ impl Nature {
             Nature::LightUnderbrush => 104,
             Nature::Hedge => 201,
             Nature::MiddleRock => 202,
+            Nature::Barbed => 303,
+            Nature::Trench => 304,
             Nature::MiddleStoneWall => 305,
         }
     }
@@ -60,6 +66,7 @@ impl Nature {
             Nature::BrickWall => [160, 60, 40],
             Nature::Sand => [230, 210, 150],
             Nature::Gravel => [190, 180, 160],
+            Nature::ConcreteWall => [120, 120, 130],
             Nature::Trunk => [80, 50, 20],
             Nature::Water => [90, 140, 200],
             Nature::DeepWater => [40, 80, 160],
@@ -67,6 +74,8 @@ impl Nature {
             Nature::LightUnderbrush => [70, 130, 60],
             Nature::Hedge => [30, 80, 30],
             Nature::MiddleRock => [120, 120, 120],
+            Nature::Barbed => [230, 230, 40],
+            Nature::Trench => [240, 130, 20],
             Nature::MiddleStoneWall => [100, 100, 110],
         }
     }

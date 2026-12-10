@@ -11,12 +11,15 @@
 //! cargo run --release -p oc_map_utils -- draw-trunks maps/dieppe maps/dieppe/trunk.png 2007,2008,2009
 //! # Same, and also place terrain tile 42 at trunks positions in world.tmx terrain layer
 //! cargo run --release -p oc_map_utils -- draw-trunks maps/dieppe maps/dieppe/trunk.png 2007,2008,2009 --trunk-tile-id 42
+//! # Vectorize a hand-made map into an OSM-like extraction directory (osm_extractor format)
+//! cargo run --release -p oc_map_utils -- vectorize maps/dieppe mapmaking/sources/dieppe --lat 49.9 --lon 1.07
 //! ```
 
 mod detect;
 mod inpaint;
 mod template;
 mod tmx;
+mod vectorize;
 
 use std::path::{Path, PathBuf};
 
@@ -103,6 +106,21 @@ enum Command {
         #[arg(long)]
         output: Option<PathBuf>,
     },
+    /// Vectorize the map (terrain layer, interiors zones, decor trees, background image) into
+    /// an OSM-like extraction directory (GeoJSON layers, meta.json, flat height.png), in the
+    /// `osm_extractor` format, readable by `oc_mapmaker`. 1 tile = 1 meter
+    Vectorize {
+        /// Map folder (ex: maps/dieppe), with world.tmx, background.png and decor.png
+        map: PathBuf,
+        /// Output directory (ex: mapmaking/sources/dieppe)
+        output: PathBuf,
+        /// Latitude of the map center (bbox computed like oc_mapmaker `[area]`)
+        #[arg(long)]
+        lat: f64,
+        /// Longitude of the map center
+        #[arg(long)]
+        lon: f64,
+    },
 }
 
 #[derive(Args)]
@@ -185,6 +203,12 @@ fn save_image(img: &RgbaImage, path: &Path) -> Result<()> {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Vectorize {
+            map,
+            output,
+            lat,
+            lon,
+        } => vectorize::run(&map, &output, lat, lon)?,
         Command::Detect { map, detect, sheet } => {
             let template = Template::load(&detect.template)?;
             let img = load_image(&map.background())?;
@@ -276,9 +300,7 @@ fn main() -> Result<()> {
             let trunk_gid = trunk_tile_id
                 .map(|id| tmx.gid(&terrain_tileset, id))
                 .transpose()?;
-            let mut terrain = trunk_gid
-                .map(|_| tmx.layer(&terrain_layer))
-                .transpose()?;
+            let mut terrain = trunk_gid.map(|_| tmx.layer(&terrain_layer)).transpose()?;
             let mut img = load_image(&map.background())?;
 
             let mut drawn = 0;

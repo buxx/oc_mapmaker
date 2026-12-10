@@ -220,7 +220,11 @@ impl Mask {
             let t = i as f32 / steps as f32;
             out.union(&self.shifted((dx * t).round() as i64, (dy * t).round() as i64));
         }
-        if softness >= 1.0 { out.blur(softness) } else { out }
+        if softness >= 1.0 {
+            out.blur(softness)
+        } else {
+            out
+        }
     }
 
     pub fn from_pixmap(pixmap: &Pixmap) -> Mask {
@@ -330,8 +334,7 @@ impl NoiseField {
     pub fn detail(&self, x: f32, y: f32) -> f32 {
         (self
             .detail
-            .get([x as f64 * self.detail_scale, y as f64 * self.detail_scale])
-            as f32
+            .get([x as f64 * self.detail_scale, y as f64 * self.detail_scale]) as f32
             * 0.5
             + 0.5)
             .clamp(0.0, 1.0)
@@ -349,6 +352,39 @@ pub struct TextureSet {
 }
 
 impl TextureSet {
+    /// Mean RGB color (with tint) of all textures.
+    pub fn mean_rgb(&self) -> [f32; 3] {
+        let mut sum = [0.0f64; 3];
+        let mut n = 0.0f64;
+        for t in &self.textures {
+            for p in t.pixels().step_by(7) {
+                let a = p.0[3] as f64 / 255.0;
+                for (acc, c) in sum.iter_mut().zip(p.0) {
+                    *acc += c as f64 * a;
+                }
+                n += a;
+            }
+        }
+        let n = n.max(1.0);
+        [
+            (sum[0] / n) as f32 * self.tint[0],
+            (sum[1] / n) as f32 * self.tint[1],
+            (sum[2] / n) as f32 * self.tint[2],
+        ]
+    }
+
+    /// Copy with tint changed so that the mean color becomes `target` (RGB 0..255).
+    /// `strength` 0..1 interpolates between unchanged and full color match.
+    pub fn recolored(&self, target: [f32; 3], strength: f32) -> TextureSet {
+        let mean = self.mean_rgb();
+        let mut out = self.clone();
+        for i in 0..3 {
+            let factor = (target[i] / mean[i].max(1.0)).clamp(0.3, 3.0);
+            out.tint[i] = self.tint[i] * (1.0 + (factor - 1.0) * strength);
+        }
+        out
+    }
+
     /// Bilinear wrapped sample of texture `index`.
     fn sample_one(&self, index: usize, u: f32, v: f32) -> [f32; 4] {
         let t = &self.textures[index];
@@ -359,7 +395,10 @@ impl TextureSet {
         let y0 = y.floor();
         let fx = x - x0;
         let fy = y - y0;
-        let px = |x: i64, y: i64| t.get_pixel(x.rem_euclid(w) as u32, y.rem_euclid(h) as u32).0;
+        let px = |x: i64, y: i64| {
+            t.get_pixel(x.rem_euclid(w) as u32, y.rem_euclid(h) as u32)
+                .0
+        };
         let (x0, y0) = (x0 as i64, y0 as i64);
         let (a, b, c, d) = (
             px(x0, y0),
@@ -475,7 +514,8 @@ pub fn paint_texture(
 ) {
     for_mask_pixels(layer, mask, origin, |x, y, m, px| {
         let (fx, fy) = (x as f32, y as f32);
-        let (u, v) = transform.apply(fx, fy);
+        // Sample at pixel centers (no half pixel bilinear blur of textures)
+        let (u, v) = transform.apply(fx + 0.5, fy + 0.5);
         let variant =
             0.5 + (noise.large_salted(fx, fy, variant_salt) - 0.5) * 2.0 * variant_strength;
         let color = texture.sample(u, v, variant);
@@ -633,7 +673,12 @@ pub fn sample_clamped(img: &RgbaImage, u: f32, v: f32) -> [f32; 4] {
         }
         let p = img.get_pixel(x as u32, y as u32).0;
         let a = p[3] as f32 / 255.0;
-        [p[0] as f32 * a, p[1] as f32 * a, p[2] as f32 * a, p[3] as f32]
+        [
+            p[0] as f32 * a,
+            p[1] as f32 * a,
+            p[2] as f32 * a,
+            p[3] as f32,
+        ]
     };
     let (x0, y0) = (x0 as i64, y0 as i64);
     let (a, b, c, d) = (

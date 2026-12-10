@@ -185,6 +185,42 @@ impl Tmx {
         })
     }
 
+    /// Polygons (absolute pixel coordinates) of objects of the object group `name`.
+    pub fn polygons(&self, name: &str) -> Result<Vec<Vec<(f64, f64)>>> {
+        let (start, _) = tags(&self.content, "objectgroup")
+            .into_iter()
+            .find(|(_, tag)| attr(tag, "name").as_deref() == Some(name))
+            .with_context(|| format!("No object group named '{name}'"))?;
+        let end = self.content[start..]
+            .find("</objectgroup>")
+            .context("No </objectgroup>")?
+            + start;
+        let group = &self.content[start..end];
+        let mut polygons = vec![];
+        for (i, object) in tags(group, "object") {
+            if object.ends_with("/>") {
+                continue;
+            }
+            let x: f64 = attr(object, "x").context("object x")?.parse()?;
+            let y: f64 = attr(object, "y").context("object y")?.parse()?;
+            let object_end = group[i..].find("</object>").map_or(group.len(), |e| e + i);
+            let Some((_, polygon)) = tags(&group[i..object_end], "polygon").into_iter().next()
+            else {
+                continue;
+            };
+            let points = attr(polygon, "points")
+                .context("polygon points")?
+                .split_whitespace()
+                .map(|p| {
+                    let (px, py) = p.split_once(',').context("polygon point")?;
+                    Ok((x + px.parse::<f64>()?, y + py.parse::<f64>()?))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            polygons.push(points);
+        }
+        Ok(polygons)
+    }
+
     pub fn set_layer(&mut self, layer: &Layer) {
         let mut csv = String::with_capacity(layer.gids.len() * 2 + self.height as usize);
         csv.push('\n');

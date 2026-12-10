@@ -55,7 +55,8 @@ impl DownloadState {
     }
 
     fn has_layer(&self, dir: &Path, type_: DataType) -> bool {
-        self.done.iter().any(|name| name == type_.name()) && dir.join(type_.geojson_file()).is_file()
+        self.done.iter().any(|name| name == type_.name())
+            && dir.join(type_.geojson_file()).is_file()
     }
 }
 
@@ -106,6 +107,11 @@ fn with_resume<T>(
 /// area are reused.
 pub fn extract(params: &Params, force: bool, progress: &Progress) -> Result<()> {
     let dir = params.osm_dir();
+    if params.extraction.source_dir.is_some() {
+        Meta::load(&dir).context("source_dir is not an osm_extractor directory")?;
+        progress.log(format!("Use existing vector data from {}", dir.display()));
+        return Ok(());
+    }
     let bbox = params.download_bbox();
     let cached = Meta::load(&dir).ok().is_some_and(|m| m.bbox == bbox)
         && DataType::LAYERS
@@ -118,7 +124,10 @@ pub fn extract(params: &Params, force: bool, progress: &Progress) -> Result<()> 
     }
     std::fs::create_dir_all(&dir)?;
     let size = bbox.size_meters();
-    progress.log(format!("Extract area {bbox} ({:.0}m x {:.0}m)", size.0, size.1));
+    progress.log(format!(
+        "Extract area {bbox} ({:.0}m x {:.0}m)",
+        size.0, size.1
+    ));
 
     let mut state = if force {
         DownloadState {
@@ -236,8 +245,8 @@ impl Elevation {
 
     /// Bilinear elevation at a geographic point.
     pub fn at(&self, lon: f64, lat: f64) -> f32 {
-        let x = ((lon - self.bbox.west) / (self.bbox.east - self.bbox.west) * self.w as f64
-            - 0.5) as f32;
+        let x = ((lon - self.bbox.west) / (self.bbox.east - self.bbox.west) * self.w as f64 - 0.5)
+            as f32;
         let y = ((self.bbox.north - lat) / (self.bbox.north - self.bbox.south) * self.h as f64
             - 0.5) as f32;
         let get = |x: i64, y: i64| {
@@ -430,7 +439,8 @@ pub fn splitmix(mut z: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// Uniform float in 0..1 from a hash.
+/// Uniform float in 0..1 from a hash (uses the 24 high bits: to get several values from one
+/// hash, rotate it, don't shift it right by 32 or more).
 pub fn unit(h: u64) -> f32 {
     (h >> 40) as f32 / (1u64 << 24) as f32
 }

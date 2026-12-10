@@ -22,3 +22,28 @@ cargo run --release -p oc_map_utils -- remove-trunks maps/mymap maps/mymap/trunk
 ```bash
 cargo run --release -p oc_map_utils -- draw-trunks maps/mymap maps/mymap/trunk.png 2007,2008,2009 --output test.png
 ```
+
+### Map vectorization
+
+Convert a hand-made map (TMX `terrain` layer, `interiors_zones` objects, `decor` trees and
+`background.png`) into an OSM-like extraction directory (`osm_extractor` format: GeoJSON layers,
+`meta.json`, flat `height.png`), so `oc_mapmaker` can regenerate it. 1 tile = 1 meter; the bbox is
+the one of `oc_mapmaker` `[area] lat lon width_m height_m` (map size in tiles) with
+`extraction.margin_m = 0`:
+```bash
+cargo run --release -p oc_map_utils -- vectorize maps/dieppe mapmaking/sources/dieppe --lat 49.9 --lon 1.07
+```
+
+### Map generation fidelity loop (oc_mapmaker vs a hand-made map)
+
+Regenerate the hand-made Dieppe map from its vector representation, compare, and calibrate the
+climate colors (see `mapmaking/GUIDELINES.md`, section 5b):
+```bash
+cargo run --release -p oc_mapmaker -- --headless --config mapmaking/sources/dieppe.mapmaker.toml
+python3 -I mapmaking/scripts/compare_maps.py maps/dieppe output/dieppe output/dieppe_compare
+python3 -I mapmaking/scripts/calibrate_climate.py maps/dieppe output/dieppe mapmaking/resources/climates/dieppe/climate.toml
+```
+Extract seamless textures from a hand-made map:
+```bash
+python3 -I mapmaking/scripts/extract_map_textures.py maps/dieppe mapmaking/resources/textures/dieppe
+```

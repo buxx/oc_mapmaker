@@ -10,3 +10,4 @@ clap.workspace = true
 fastrand.workspace = true
 image = { workspace = true, default-features = false, features = ["png"] }
 tiled.workspace = true
+osm_extractor = { path = "../osm_extractor" }

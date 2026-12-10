@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Download Close Combat modmaking resources (textures, trees) used to build oc_mapmaker
-texture packs. Files are written in mapmaking/downloads (not versioned).
+texture packs. Files are written in mapmaking/downloads/filedn (not versioned).
 
 Usage: python3 -I mapmaking/scripts/fetch_resources.py [downloads_dir] [listing.json]
 
@@ -29,6 +29,7 @@ INCLUDE = [
     "Tutorials/Mapmaking/Trees Mini Tut..pdf",
     "Tutorials/Mapmaking/Stream/Textures/",
     "Tutorials/Mapmaking/Big crater tutorial/Textures/",
+    "Tutorials/Mapmaking/MortarCrater/",  # Dodam's crater textures (build_extra_resources.py)
 ]
 EXCLUDE = ["/ICONS/", "/CC vehicles/", "map_textures.zip", "desktop.ini"]
 
@@ -54,7 +55,7 @@ def listing(rel_dir):
 
 
 def main():
-    root = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "downloads")
+    root = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "downloads", "filedn")
     files = []
     if len(sys.argv) > 2:
         with open(sys.argv[2]) as f:

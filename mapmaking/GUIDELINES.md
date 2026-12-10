@@ -88,11 +88,30 @@ Techniques retained (from CC tutorials and procedural generation literature):
   with a ridge (two shaded halves, light from top-left), drop shadow to the bottom-right
   proportional to height (`building:levels`). Interior = floor texture + wall outline with door
   gaps, written to `interiors.png`, footprint polygon written as `interiors_zones` object.
+- **Fields**: `landuse=farmland` texture chosen by `crop` (`wheat`/cereals -> yellow wheat rows,
+  `vegetables`/`potato`/`maize`... -> green crop rows, `fallow` -> plowed), one texture per
+  field randomly rotated, with an irregular trampled **margin** (dirt / sparse grass) inside the
+  border (`ground.field_margin_m`).
+- **Forests**: painted as a continuous **canopy** in the background, like CC maps (not only
+  decor sprites): crowns are domes on a jittered grid (lobed outlines), shaded from the
+  height field gradient (sun top-left), with self shadows (ray toward the light), darker crown
+  borders, per crown tone variation, large scale light/dark masses, and a drop shadow on the
+  ground around the forest. Decor trees are then sparser (`trees.canopy_tree_spacing_m`).
+  Natures: `Underbrush` (dense, `trees.dense_underbrush`) and `LightUnderbrush` borders
+  (`trees.forest_edge_m`).
 - **Trees**: **Poisson disk sampling** inside forests (min spacing), along tree rows and on
-  OSM `natural=tree` nodes. Random sprite/scale per tree. Shadows are offset/blurred silhouettes
-  accumulated in one mask then applied once (no stacking).
-- **Hedges / walls**: OSM `barrier=*` ways buffered by 1..2 m, foliage or stone texture,
-  noisy outline, drop shadow.
+  OSM `natural=tree` nodes (size from `diameter_crown`), `natural=shrub` nodes are bushes
+  (`Hedge` nature on their crown). Random sprite/scale per tree. Shadows are offset/blurred
+  silhouettes accumulated in one mask then applied once (no stacking). `trees.only_data_trees`
+  disables every invented tree (forests, orchards, hedges, scattered): only the data trees, and
+  so only their shadows, are drawn.
+- **Hedges / walls**: OSM `barrier=*` ways buffered by their `width`, foliage base plus bushy
+  shaded crowns (same crown painter as forests), noisy outline, drop shadow. Natures are a bit
+  wider than the art (foliage overhang, 1 tile thick walls).
+- **Military works**: `military=trench` lines (dug floor, light revetment rim, raised spoil
+  lit on top-left) and areas (gun pits, dugouts); `barrier=fence fence_type=barbed_wire` as
+  concertina loops (`Barbed` nature).
+- **Buildings**: roofs follow `roof:material` (`roof_tiles`, `slate`) and `roof:colour`.
 - **Elevation**: from Terrarium DEM tiles, resampled to the tile grid, exported in the `height`
   layer; a soft hillshade layer is added to the art.
 
@@ -101,26 +120,53 @@ Techniques retained (from CC tutorials and procedural generation literature):
 ```
 <output>/
   mapmaker.toml      generation parameters (re-load in the GUI)
-  osm/               raw extraction (GeoJSON + height.png + meta.json)
-  map.xcf            GIMP file, one layer per stage
-  background.png     flattened visible art (without tree sprites, which are decor)
+  osm/               raw extraction (GeoJSON + height.png + meta.json), unless
+                     `extraction.source_dir` points to an existing extraction
+  map.xcf            GIMP file, one layer per element type
+  layers/NN_*.png    one image per element type (ground, meadows & gardens, bare ground,
+                     fields, scrub, forest floor, water, forest canopy shadow, forest canopy,
+                     road edges, roads, road shading, trenches, hillshade, hedge shadows,
+                     hedges, wall & fence shadows, walls & fences, barbed wire, building
+                     shadows, tree shadows, roofs (exteriors), trees (decor preview))
+  background.png     flattening of the ground layers (no buildings exteriors, no tree sprites)
+  exteriors.png      buildings exteriors (roofs), own layer like interiors
   interiors.png      building interiors (transparent elsewhere)
-  minimap.png, hud_minimap.png
-  world.tmx          Tiled map: terrain, height, decor (trees), background/interiors images,
+  minimap.png, hud_minimap.png, preview.png (everything flattened)
+  world.tmx          Tiled map: terrain, height, decor (trees), `art_layers` group (one image
+                     layer per element type, hidden), background/exteriors/interiors images,
                      interiors_zones, spawn_zones, flags, places
   terrain.tsx/png, decor.tsx/png, height.tsx/png, meta.toml
 ```
 
-GIMP layers (top to bottom): hidden `interiors`, `trees (decor preview)` (not part of
-`background.png`: trees are `decor` sprites in game), `tree shadows`, `roofs`,
-`building shadows`, `hedges & walls`, `hedge & wall shadows`, `hillshade`, `road shading`,
-`roads`, `road edges`, `water`, `forest floor`, `landuse`, `ground`.
+## 5b. Fidelity loop on a hand made map (Dieppe)
+
+To tune the generator, the hand made `maps/dieppe` is regenerated from its own vector
+representation and compared:
+
+1. `cargo run --release -p oc_map_utils -- vectorize maps/dieppe mapmaking/sources/dieppe --lat 49.9 --lon 1.07`
+   (terrain natures, interiors zones and decor trees -> OSM-like GeoJSON).
+2. `cargo run --release -p oc_mapmaker -- --headless --config mapmaking/sources/dieppe.mapmaker.toml`
+3. `python3 -I mapmaking/scripts/compare_maps.py maps/dieppe output/dieppe output/dieppe_compare`:
+   terrain natures agreement and IoU, colors per nature, side by side crops. Painted shadows of
+   the hand made map (tree/building shadows, absent from vector data) are detected
+   (`reference_shadows.png`) and excluded from color comparison: the generator must not
+   invent them.
+4. `python3 -I mapmaking/scripts/calibrate_climate.py maps/dieppe output/dieppe mapmaking/resources/climates/dieppe/climate.toml`
+   adjusts material tints toward the reference colors (repeat 2..3 times with step 2).
+
+`mapmaking/scripts/extract_map_textures.py` extracts seamless textures from a hand made map
+(`textures/dieppe/*`, used by the `dieppe` climate); `normandy_1944` is the same palette with
+Close Combat community textures.
 
 ## 6. Resources
 
 `mapmaking/scripts/fetch_resources.py` downloads the CC modding textures in
-`mapmaking/downloads` (not versioned), `mapmaking/scripts/build_resources.py` converts the
+`mapmaking/downloads/filedn` (not versioned), `mapmaking/scripts/build_resources.py` converts the
 selected ones into `mapmaking/resources/textures` and `mapmaking/resources/trees` (CC3 tree
-chart sprites are already at 5 px/m). Climate packs are `mapmaking/resources/climates/*/climate.toml`:
-`temperate_summer`, `temperate_autumn`, `winter`, `mediterranean`, `desert`.
-Credits: `crates/oc_mapmaker/CREDITS.md`.
+chart sprites are already at 5 px/m), then `mapmaking/scripts/build_extra_resources.py` adds more
+fields (wheat, crops, vegetable gardens), meadows, dirt tracks, hedge foliage textures, tree / hedge
+sprites and decals (`mapmaking/resources/decals`: craters, shell holes, trench, weapon pit; it needs
+GIMP 3 to read Paint Shop Pro tubes and some PSD layers). Climate packs are `mapmaking/resources/climates/*/climate.toml`:
+`temperate_summer`, `temperate_autumn`, `winter`, `mediterranean`, `desert`, `normandy_1944`
+(calibrated on Dieppe), `dieppe` (textures extracted from the Dieppe map).
+Credits: `mapmaking/CREDITS.md`.

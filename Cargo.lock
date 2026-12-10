@@ -3041,6 +3041,7 @@ dependencies = [
  "clap",
  "fastrand",
  "image",
+ "osm_extractor",
  "tiled",
 ]
 

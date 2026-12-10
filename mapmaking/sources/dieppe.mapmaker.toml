@@ -1,0 +1,29 @@
+# Regenerate the hand made `maps/dieppe` map from its vector representation
+# (`mapmaking/sources/dieppe`, built by `oc_map_utils vectorize`), to compare with the original:
+#   cargo run --release -p oc_mapmaker -- --headless --config mapmaking/sources/dieppe.mapmaker.toml
+#   python3 -I mapmaking/scripts/compare_maps.py maps/dieppe output/dieppe output/dieppe_compare
+name = "dieppe"
+output = "output/dieppe"
+resources = "mapmaking/resources"
+climate = "dieppe"
+seed = 42
+
+[area]
+lat = 49.9
+lon = 1.07
+width_m = 691.0
+height_m = 844.0
+
+[extraction]
+margin_m = 0.0
+source_dir = "mapmaking/sources/dieppe"
+
+[trees]
+# Dieppe forests: dense underbrush up to the border
+dense_underbrush = 1.0
+forest_edge_m = 0.0
+# Only the trees of the vector data (no invented trees, hence no shadows absent from the data)
+only_data_trees = true
+# Big soft crowns like the hand painted canopy
+canopy_crown_min_m = 6.0
+canopy_crown_max_m = 13.0
